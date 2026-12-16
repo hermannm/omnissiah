@@ -66,7 +66,7 @@ type Model struct {
 
 // See [Kit.ShortName] (models are kits in sbx).
 func (model Model) ShortKitName() string {
-	return getShortKitName(model.Name.V3())
+	return getShortKitName(string(model.Name))
 }
 
 type Network struct {
@@ -451,33 +451,6 @@ func (model ModelName) Provider() (provider string, ok bool) {
 		return "google", true
 	default:
 		return "", false
-	}
-}
-
-// V3 returns the kit-compatible v3 sbx workload for the given built-in model:
-// https://docs.docker.com/ai/sandboxes/customize/use-kits/#published-v3-workloads
-//
-// If we don't have an entry for the Model model, we assume it's already V3.
-func (model ModelName) V3() string {
-	switch model {
-	case ModelClaude:
-		return "docker/sbx-kit-claude"
-	case ModelCodex:
-		return "docker/sbx-kit-codex"
-	case ModelCopilot:
-		return "docker/sbx-kit-copilot"
-	case ModelCursor:
-		return "docker/sbx-kit-cursor"
-	case ModelDevin:
-		return "docker/sbx-kit-devin"
-	case ModelDockerAgent:
-		return "docker/sbx-kit-docker-agent"
-	case ModelDroid:
-		return "docker/sbx-kit-droid"
-	case ModelKiro:
-		return "docker/sbx-kit-kiro"
-	default:
-		return string(model)
 	}
 }
 

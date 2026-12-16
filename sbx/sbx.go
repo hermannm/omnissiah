@@ -39,8 +39,7 @@ func RunDetached(
 		"--detach",
 		"--name",
 		sandboxName,
-		// Use V3 models for sbx kit compatibility
-		model.Name.V3(),
+		string(model.Name),
 		path,
 	}
 	if templateTag != "" {
