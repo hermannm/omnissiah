@@ -146,24 +146,20 @@ func runConfiguredCommand(
 		if err := sbx.Exec(ctx, spiritName, cmd.Cmd); err != nil {
 			return wrap.ErrorWithAttrs(err, context+" command failed", "command", cmd.Cmd)
 		}
-	case cmd.Cp != nil:
-		fmt.Print(
-			color.Gray.On(
-				fmt.Sprintf("> cp %s -> %s\n\n", cmd.Cp.From, cmd.Cp.ToAbsolute),
-			),
-		)
+	case cmd.Copy != nil:
+		fmt.Print(color.Gray.On("> " + cmd.Copy.String()))
 
 		if err := sbx.Copy(
 			ctx,
-			cmd.Cp.FromAbsolute,
-			cmd.Cp.ToAbsolute,
+			cmd.Copy.FromAbsolute,
+			cmd.Copy.ToAbsolute,
 			spiritName,
 		); err != nil {
 			return wrap.ErrorWithAttrs(
 				err,
-				context+" cp command failed",
-				"from", cmd.Cp.From,
-				"to", cmd.Cp.To,
+				context+" COPY command failed",
+				"from", cmd.Copy.From,
+				"to", cmd.Copy.To,
 			)
 		}
 	}

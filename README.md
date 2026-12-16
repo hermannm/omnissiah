@@ -124,14 +124,15 @@ projects:
     # Commands to run as part of `omnissiah empower` when bootstrapping the project template
     # sbx docs on templates: https://docs.docker.com/reference/cli/sbx/template/
     bootstrap:
-      # `cmd` runs the given command with `sbx` exec before saving the project template
+      # Runs the given command with `sbx exec` before saving the project template
       # `sbx exec` docs: https://docs.docker.com/reference/cli/sbx/exec/
-      - cmd: pnpm install --frozen-lockfile
-      # `cp` copies a file or directory from your host to the sandbox before saving the template
+      - pnpm install --frozen-lockfile
+      # Special command for running `sbx cp` to copy files from host to sandbox
       # `sbx cp` docs: https://docs.docker.com/reference/cli/sbx/cp/
-      - cp:
-          from: ~/host-file-or-dir
-          to: ~/sandbox-file-or-dir
+      - COPY FROM HOST ~/host-file-or-dir TO SANDBOX ~/sandbox-file-or-dir
+    # Commands to run on each session startup (same syntax as `bootstrap` commands)
+    startup:
+      - echo 'Hello world'
 ```
 
 ## Maintainer's guide

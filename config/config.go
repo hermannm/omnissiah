@@ -142,33 +142,69 @@ func (mount *Mount) setAbsolutePaths(homedir string) {
 	mount.FullPathAbsolute = mount.HostPathAbsolute + mountSeparator + mount.SandboxPath
 }
 
-// Command must contain either [Command.Cmd] OR [Command.Cp].
+// Command either has a non-blank Cmd, or a non-nil Copy, never both.
 type Command struct {
-	//exhaustruct:optional
-	Cmd string `yaml:"cmd,omitempty"`
-	//exhaustruct:optional
-	Cp *CopyCommand `yaml:"cp,omitempty"`
+	Cmd  string
+	Copy *CopyCommand
 }
 
-func (cmd Command) validate() error {
-	if cmd.Cmd == "" && cmd.Cp == nil {
-		return errors.New("command must have either 'cmd' or 'cp' field")
+func (cmd *Command) UnmarshalText(text []byte) error {
+	cmdStr := string(text)
+	if cmdStr == "" {
+		return errors.New("bootstrap command string cannot be empty")
 	}
-	if cmd.Cmd != "" && cmd.Cp != nil {
-		return errors.New("command cannot have both 'cmd' and 'cp' fields")
+
+	if strings.HasPrefix(cmdStr, "COPY") {
+		copyCmd, err := parseCopyCommand(cmdStr)
+		if err != nil {
+			return wrap.ErrorWithAttrs(err, "invalid COPY command", "command", cmdStr)
+		}
+		cmd.Copy = &copyCmd
+	} else {
+		cmd.Cmd = cmdStr
 	}
 	return nil
 }
 
 type CopyCommand struct {
 	// Host path.
-	From string `yaml:"from"`
+	From string
 	// Same as [CopyCommand.From], but with `~` expanded to the user's home dir.
-	FromAbsolute string `yaml:"-"`
+	//exhaustruct:optional
+	FromAbsolute string
 	// Sandbox path.
-	To string `yaml:"to"`
+	To string
 	// Same as [CopyCommand.To], but with `~` expanded to `/home/agent`.
-	ToAbsolute string `yaml:"-"`
+	//exhaustruct:optional
+	ToAbsolute string
+}
+
+const (
+	copyFromString = "COPY FROM HOST "
+	toSandboxStr   = " TO SANDBOX "
+)
+
+func parseCopyCommand(cmdStr string) (CopyCommand, error) {
+	withoutCopyFrom, hadCopyFrom := strings.CutPrefix(cmdStr, copyFromString)
+	if !hadCopyFrom {
+		return CopyCommand{}, fmt.Errorf("COPY command must start with '%s'", copyFromString)
+	}
+
+	split := strings.SplitN(withoutCopyFrom, toSandboxStr, 2)
+	if len(split) != 2 {
+		return CopyCommand{}, fmt.Errorf("COPY command must include '%s'", toSandboxStr)
+	}
+	fromPath, toPath := split[0], split[1]
+
+	if fromPath == "" || toPath == "" {
+		return CopyCommand{}, errors.New("paths in COPY command cannot be blank")
+	}
+
+	return CopyCommand{From: fromPath, To: toPath}, nil
+}
+
+func (cp CopyCommand) String() string {
+	return copyFromString + cp.From + toSandboxStr + cp.ToAbsolute
 }
 
 // The home directory for agents in Docker sandboxes:
@@ -178,6 +214,14 @@ const agentHomedir = "/home/agent"
 func (cp *CopyCommand) setAbsolutePaths(userHomedir string) {
 	cp.FromAbsolute = ExpandHomedir(cp.From, userHomedir)
 	cp.ToAbsolute = ExpandHomedir(cp.To, agentHomedir)
+}
+
+func setCopyCommandAbsolutePaths(commands []Command, homedir string) {
+	for i, cmd := range commands {
+		if cmd.Copy != nil {
+			commands[i].Copy.setAbsolutePaths(homedir)
+		}
+	}
 }
 
 func Load() (cfg Config, returnErr error) {
@@ -221,40 +265,11 @@ func Load() (cfg Config, returnErr error) {
 		cfg.Projects[i].populateDefaults(cfg)
 		cfg.Projects[i].AbsolutePath = ExpandHomedir(project.Path, homedir)
 
-		if err := validateAndPopulateCommands(project.Bootstrap, homedir); err != nil {
-			return Config{}, wrap.ErrorWithAttrs(
-				err,
-				"invalid bootstrap commands",
-				"project", project.Name,
-			)
-		}
-		if err := validateAndPopulateCommands(project.Startup, homedir); err != nil {
-			return Config{}, wrap.ErrorWithAttrs(
-				err,
-				"invalid startup commands",
-				"project", project.Name,
-			)
-		}
+		setCopyCommandAbsolutePaths(project.Bootstrap, homedir)
+		setCopyCommandAbsolutePaths(project.Startup, homedir)
 	}
 
 	return cfg, nil
-}
-
-func validateAndPopulateCommands(commands []Command, homedir string) error {
-	for i, cmd := range commands {
-		if err := cmd.validate(); err != nil {
-			return wrap.ErrorWithAttrs(
-				err,
-				"invalid command",
-				"index", i,
-			)
-		}
-
-		if cmd.Cp != nil {
-			commands[i].Cp.setAbsolutePaths(homedir)
-		}
-	}
-	return nil
 }
 
 func (cfg Config) GetProject(projectName string) (Project, error) {
