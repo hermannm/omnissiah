@@ -116,6 +116,8 @@ type Mount struct {
 	// Populated by [Mount.setAbsolutePaths].
 	HostPathAbsolute string
 	SandboxPath      string
+	// Populated by [Mount.setAbsolutePaths].
+	SandboxPathAbsolute string
 }
 
 const mountSeparator = ":"
@@ -139,7 +141,8 @@ func (mount *Mount) UnmarshalYAML(data []byte) error {
 
 func (mount *Mount) setAbsolutePaths(homedir string) {
 	mount.HostPathAbsolute = ExpandHomedir(mount.HostPath, homedir)
-	mount.FullPathAbsolute = mount.HostPathAbsolute + mountSeparator + mount.SandboxPath
+	mount.SandboxPathAbsolute = ExpandHomedir(mount.SandboxPath, agentHomedir)
+	mount.FullPathAbsolute = mount.HostPathAbsolute + mountSeparator + mount.SandboxPathAbsolute
 }
 
 // Command either has a non-blank Cmd, or a non-nil Copy, never both.
