@@ -144,7 +144,7 @@ func runConfiguredCommand(
 		// Double trailing newline, for spacing
 		fmt.Print(color.Gray.On("> ") + color.Cyan.On(cmd.Cmd) + "\n\n")
 
-		if err := sbx.Exec(ctx, spiritName, cmd.Cmd); err != nil {
+		if err := sbx.Exec(ctx, spiritName, cmd.CmdAbsolute); err != nil {
 			return wrap.ErrorWithAttrs(err, context+" command failed", "command", cmd.Cmd)
 		}
 	case cmd.Copy != nil:

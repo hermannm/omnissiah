@@ -147,7 +147,10 @@ func (mount *Mount) setAbsolutePaths(homedir string) {
 
 // Command either has a non-blank Cmd, or a non-nil Copy, never both.
 type Command struct {
-	Cmd  string
+	Cmd string
+	// Cmd with ~ expanded to /home/agent.
+	CmdAbsolute string
+
 	Copy *CopyCommand
 }
 
@@ -246,11 +249,14 @@ func (c *CopyTarget) setAbsolutePath(userHomeDir string, projectAbsolutePath str
 	}
 }
 
-func setCopyCommandAbsolutePaths(commands []Command, homedir string, projectAbsolutePath string) {
-	for i, cmd := range commands {
+func setCommandAbsolutePaths(commands []Command, homedir string, projectAbsolutePath string) {
+	for cmd := range iterutil.Mutable(commands) {
 		if cmd.Copy != nil {
-			commands[i].Copy.From.setAbsolutePath(homedir, projectAbsolutePath)
-			commands[i].Copy.To.setAbsolutePath(homedir, projectAbsolutePath)
+			cmd.Copy.From.setAbsolutePath(homedir, projectAbsolutePath)
+			cmd.Copy.To.setAbsolutePath(homedir, projectAbsolutePath)
+		}
+		if cmd.Cmd != "" {
+			cmd.CmdAbsolute = ExpandHomedir(cmd.Cmd, agentHomedir)
 		}
 	}
 }
@@ -283,8 +289,7 @@ func Load() (cfg Config, returnErr error) {
 	cfg.Homedir = homedir
 	setAbsoluteKitPaths(cfg.DefaultKits, homedir, configHome)
 
-	for i := range cfg.Projects {
-		project := &cfg.Projects[i]
+	for project := range iterutil.Mutable(cfg.Projects) {
 		if project.Model == nil && cfg.DefaultModel == nil {
 			return Config{}, wrap.ErrorWithAttrs(
 				err,
@@ -297,8 +302,8 @@ func Load() (cfg Config, returnErr error) {
 		project.populateDefaults(cfg)
 		project.AbsolutePath = ExpandHomedir(project.Path, homedir)
 
-		setCopyCommandAbsolutePaths(project.Bootstrap, homedir, project.AbsolutePath)
-		setCopyCommandAbsolutePaths(project.Startup, homedir, project.AbsolutePath)
+		setCommandAbsolutePaths(project.Bootstrap, homedir, project.AbsolutePath)
+		setCommandAbsolutePaths(project.Startup, homedir, project.AbsolutePath)
 	}
 
 	return cfg, nil
@@ -353,17 +358,17 @@ func (project *Project) populateDefaults(cfg Config) {
 //   - Expanding `~` to the user's homedir
 //   - Expanding `./` to the Omnissiah config home (`~/.config/omnissiah`)
 func setAbsoluteKitPaths(kits []Kit, homedir string, configHome Path) {
-	for i, kit := range kits {
-		kits[i].AbsolutePath = ExpandHomedir(kit.Path, homedir)
+	for kit := range iterutil.Mutable(kits) {
+		kit.AbsolutePath = ExpandHomedir(kit.Path, homedir)
 
 		split := splitPath(kit.Path)
 		if len(split) != 0 && split[0] == "." {
 			split[0] = configHome.Absolute
-			kits[i].AbsolutePath = filepath.Join(split...)
+			kit.AbsolutePath = filepath.Join(split...)
 		}
 
-		for j := range kit.Mounts {
-			kit.Mounts[j].setAbsolutePaths(homedir)
+		for mount := range iterutil.Mutable(kit.Mounts) {
+			mount.setAbsolutePaths(homedir)
 		}
 	}
 }
@@ -513,7 +518,7 @@ func fileExists(path string) bool {
 }
 
 func ExpandHomedir(path string, homedir string) (expandedPath string) {
-	return strings.Replace(path, "~", homedir, 1)
+	return strings.ReplaceAll(path, "~", homedir)
 }
 
 func ExpandRelativeDir(path string, replacement string) (expandedPath string) {
