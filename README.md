@@ -104,6 +104,7 @@ defaultKits:
 # network policy to `deny-all`, and only allows networks in this list, for full control
 # https://docs.docker.com/reference/cli/sbx/policy/allow/network/
 allowedNetworks:
+  # Use host: "**" to allow all hosts
   - host: registry.npmjs.org
     # Restrict HTTP methods (default: all methods allowed)
     methods: [ GET ]
@@ -127,7 +128,7 @@ projects:
       # Runs the given command with `sbx exec` before saving the project template
       # `sbx exec` docs: https://docs.docker.com/reference/cli/sbx/exec/
       - pnpm install --frozen-lockfile
-      # Special command for running `sbx cp` to copy files from host to sandbox
+      # Special command for running `sbx cp` to copy files between host and sandbox
       # `sbx cp` docs: https://docs.docker.com/reference/cli/sbx/cp/
       - COPY FROM HOST ~/host-file-or-dir TO SANDBOX ~/sandbox-file-or-dir
     # Commands to run on each session startup (same syntax as `bootstrap` commands)
