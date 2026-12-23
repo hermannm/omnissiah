@@ -141,20 +141,16 @@ func runConfiguredCommand(
 ) error {
 	switch {
 	case cmd.Cmd != "":
-		fmt.Print(color.Gray.On(fmt.Sprintf("> %s\n\n", cmd.Cmd)))
+		// Double trailing newline, for spacing
+		fmt.Print(color.Gray.On("> ") + color.Cyan.On(cmd.Cmd) + "\n\n")
 
 		if err := sbx.Exec(ctx, spiritName, cmd.Cmd); err != nil {
 			return wrap.ErrorWithAttrs(err, context+" command failed", "command", cmd.Cmd)
 		}
 	case cmd.Copy != nil:
-		fmt.Print(color.Gray.On("> " + cmd.Copy.String()))
+		fmt.Println(color.Gray.On("> ") + color.Cyan.On(cmd.Copy.String()))
 
-		if err := sbx.Copy(
-			ctx,
-			cmd.Copy.FromAbsolute,
-			cmd.Copy.ToAbsolute,
-			spiritName,
-		); err != nil {
+		if err := sbx.Copy(ctx, cmd.Copy.From, cmd.Copy.To, spiritName); err != nil {
 			return wrap.ErrorWithAttrs(
 				err,
 				context+" COPY command failed",

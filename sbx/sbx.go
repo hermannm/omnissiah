@@ -101,11 +101,15 @@ func Exec(ctx context.Context, sandboxName string, command string) error {
 // https://docs.docker.com/reference/cli/sbx/cp/
 func Copy(
 	ctx context.Context,
-	fromHostPath string,
-	toSandboxPath string,
+	from config.CopyTarget,
+	to config.CopyTarget,
 	sandboxName string,
 ) error {
-	return sbx(ctx, "cp", fromHostPath, sandboxName+":"+toSandboxPath)
+	if from.IsSandbox {
+		return sbx(ctx, "cp", sandboxName+":"+from.AbsolutePath, to.AbsolutePath)
+	} else {
+		return sbx(ctx, "cp", from.AbsolutePath, sandboxName+":"+to.AbsolutePath)
+	}
 }
 
 // https://docs.docker.com/reference/cli/sbx/stop/

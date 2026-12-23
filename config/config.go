@@ -154,45 +154,59 @@ func (cmd *Command) UnmarshalText(text []byte) error {
 		return errors.New("bootstrap command string cannot be empty")
 	}
 
-	if strings.HasPrefix(cmdStr, "COPY") {
-		copyCmd, err := parseCopyCommand(cmdStr)
+	switch {
+	case strings.HasPrefix(cmdStr, copyFromHostString):
+		copyCmd, err := parseCopyCommand(cmdStr, copyFromHostString, toSandboxString, false)
 		if err != nil {
 			return wrap.ErrorWithAttrs(err, "invalid COPY command", "command", cmdStr)
 		}
 		cmd.Copy = &copyCmd
-	} else {
+	case strings.HasPrefix(cmdStr, copyFromSandboxString):
+		copyCmd, err := parseCopyCommand(cmdStr, copyFromSandboxString, toHostString, true)
+		if err != nil {
+			return wrap.ErrorWithAttrs(err, "invalid COPY command", "command", cmdStr)
+		}
+		cmd.Copy = &copyCmd
+	default:
 		cmd.Cmd = cmdStr
 	}
+
 	return nil
 }
 
 type CopyCommand struct {
-	// Host path.
-	From string
-	// Same as [CopyCommand.From], but with `~` expanded to the user's home dir.
+	From CopyTarget
+	To   CopyTarget
+}
+
+type CopyTarget struct {
+	Path      string
+	IsSandbox bool
 	//exhaustruct:optional
-	FromAbsolute string
-	// Sandbox path.
-	To string
-	// Same as [CopyCommand.To], but with `~` expanded to `/home/agent`.
-	//exhaustruct:optional
-	ToAbsolute string
+	AbsolutePath string
 }
 
 const (
-	copyFromString = "COPY FROM HOST "
-	toSandboxStr   = " TO SANDBOX "
+	copyFromHostString    = "COPY FROM HOST "
+	copyFromSandboxString = "COPY FROM SANDBOX "
+	toHostString          = " TO HOST "
+	toSandboxString       = " TO SANDBOX "
 )
 
-func parseCopyCommand(cmdStr string) (CopyCommand, error) {
-	withoutCopyFrom, hadCopyFrom := strings.CutPrefix(cmdStr, copyFromString)
-	if !hadCopyFrom {
-		return CopyCommand{}, fmt.Errorf("COPY command must start with '%s'", copyFromString)
+func parseCopyCommand(
+	cmdStr string,
+	fromString string,
+	toString string,
+	fromSandbox bool,
+) (CopyCommand, error) {
+	withoutFrom, hadFrom := strings.CutPrefix(cmdStr, fromString)
+	if !hadFrom {
+		return CopyCommand{}, fmt.Errorf("COPY command must start with '%s'", fromString)
 	}
 
-	split := strings.SplitN(withoutCopyFrom, toSandboxStr, 2)
+	split := strings.SplitN(withoutFrom, toString, 2)
 	if len(split) != 2 {
-		return CopyCommand{}, fmt.Errorf("COPY command must include '%s'", toSandboxStr)
+		return CopyCommand{}, fmt.Errorf("COPY command must include '%s'", toString)
 	}
 	fromPath, toPath := split[0], split[1]
 
@@ -200,26 +214,40 @@ func parseCopyCommand(cmdStr string) (CopyCommand, error) {
 		return CopyCommand{}, errors.New("paths in COPY command cannot be blank")
 	}
 
-	return CopyCommand{From: fromPath, To: toPath}, nil
+	return CopyCommand{
+		From: CopyTarget{Path: fromPath, IsSandbox: fromSandbox},
+		To:   CopyTarget{Path: toPath, IsSandbox: !fromSandbox},
+	}, nil
 }
 
 func (cp CopyCommand) String() string {
-	return copyFromString + cp.From + toSandboxStr + cp.ToAbsolute
+	if cp.From.IsSandbox {
+		return copyFromSandboxString + cp.From.AbsolutePath + toHostString + cp.To.Path
+	} else {
+		return copyFromHostString + cp.From.Path + toSandboxString + cp.To.AbsolutePath
+	}
 }
 
 // The home directory for agents in Docker sandboxes:
 // https://docs.docker.com/ai/sandboxes/customize/author/build-an-agent/#create-the-agent-account
 const agentHomedir = "/home/agent"
 
-func (cp *CopyCommand) setAbsolutePaths(userHomedir string) {
-	cp.FromAbsolute = ExpandHomedir(cp.From, userHomedir)
-	cp.ToAbsolute = ExpandHomedir(cp.To, agentHomedir)
+func (c *CopyTarget) setAbsolutePath(userHomeDir string, projectAbsolutePath string) {
+	c.AbsolutePath = c.Path
+	if c.IsSandbox {
+		c.AbsolutePath = ExpandHomedir(c.AbsolutePath, agentHomedir)
+		c.AbsolutePath = ExpandRelativeDir(c.AbsolutePath, projectAbsolutePath)
+	} else {
+		c.AbsolutePath = ExpandHomedir(c.AbsolutePath, userHomeDir)
+		c.AbsolutePath = ExpandRelativeDir(c.AbsolutePath, projectAbsolutePath)
+	}
 }
 
-func setCopyCommandAbsolutePaths(commands []Command, homedir string) {
+func setCopyCommandAbsolutePaths(commands []Command, homedir string, projectAbsolutePath string) {
 	for i, cmd := range commands {
 		if cmd.Copy != nil {
-			commands[i].Copy.setAbsolutePaths(homedir)
+			commands[i].Copy.From.setAbsolutePath(homedir, projectAbsolutePath)
+			commands[i].Copy.To.setAbsolutePath(homedir, projectAbsolutePath)
 		}
 	}
 }
@@ -252,7 +280,8 @@ func Load() (cfg Config, returnErr error) {
 	cfg.Homedir = homedir
 	setAbsoluteKitPaths(cfg.DefaultKits, homedir, configHome)
 
-	for i, project := range cfg.Projects {
+	for i := range cfg.Projects {
+		project := &cfg.Projects[i]
 		if project.Model == nil && cfg.DefaultModel == nil {
 			return Config{}, wrap.ErrorWithAttrs(
 				err,
@@ -262,11 +291,11 @@ func Load() (cfg Config, returnErr error) {
 		}
 
 		setAbsoluteKitPaths(project.Kits, homedir, configHome)
-		cfg.Projects[i].populateDefaults(cfg)
-		cfg.Projects[i].AbsolutePath = ExpandHomedir(project.Path, homedir)
+		project.populateDefaults(cfg)
+		project.AbsolutePath = ExpandHomedir(project.Path, homedir)
 
-		setCopyCommandAbsolutePaths(project.Bootstrap, homedir)
-		setCopyCommandAbsolutePaths(project.Startup, homedir)
+		setCopyCommandAbsolutePaths(project.Bootstrap, homedir, project.AbsolutePath)
+		setCopyCommandAbsolutePaths(project.Startup, homedir, project.AbsolutePath)
 	}
 
 	return cfg, nil
@@ -482,6 +511,21 @@ func fileExists(path string) bool {
 
 func ExpandHomedir(path string, homedir string) (expandedPath string) {
 	return strings.Replace(path, "~", homedir, 1)
+}
+
+func ExpandRelativeDir(path string, replacement string) (expandedPath string) {
+	split := splitPath(path)
+	if len(split) == 0 {
+		return path
+	}
+
+	topDir := split[0]
+	if topDir == "." {
+		split[0] = replacement
+		return filepath.Join(split...)
+	} else {
+		return path
+	}
 }
 
 func CollapseHomedir(path string, homedir string) (collapsedPath string) {
