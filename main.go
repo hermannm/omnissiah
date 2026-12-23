@@ -31,8 +31,9 @@ func main() {
 		Version: "0.1.0",
 		Commands: []*cli.Command{
 			{
-				Name:  "awaken",
-				Usage: "Initialize Omnissiah config and set sbx defaults",
+				Name:    "awaken",
+				Aliases: []string{"a"},
+				Usage:   "Initialize Omnissiah config and set sbx defaults",
 				Flags: []cli.Flag{
 					&cli.BoolFlag{
 						Name:        "skip-settings",
@@ -50,8 +51,9 @@ func main() {
 				},
 			},
 			{
-				Name:  "empower",
-				Usage: "Post-config setup (model provider auth, network policies, project bootstrap)",
+				Name:    "empower",
+				Aliases: []string{"e"},
+				Usage:   "Post-config setup (model provider auth, network policies, project bootstrap)",
 				Arguments: []cli.Argument{
 					&cli.StringArg{
 						Name:        "projectName",

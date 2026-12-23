@@ -56,8 +56,8 @@ USAGE:
    omnissiah [global options] [command [command options]]
 
 COMMANDS:
-   awaken      Initialize Omnissiah config and set sbx defaults
-   empower     Post-config setup (model provider auth, network policies, project bootstrap)
+   awaken, a   Initialize Omnissiah config and set sbx defaults
+   empower, e  Post-config setup (model provider auth, network policies, project bootstrap)
    pray, p     Start a new Omnissiah session in the current Git repo
    commune, c  Commune with existing machine spirits
    help, h     Shows a list of commands or help for one command
